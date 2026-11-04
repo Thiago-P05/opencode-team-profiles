@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 
-const installedEngram = path.join(os.homedir(), 'go', 'bin', 'engram.exe')
+const privateClient = path.join(os.homedir(), '.config', 'engram', 'client.json')
+const remoteWrapper = path.join(os.homedir(), '.config', 'engram', 'run.py')
 const startupByPort = new Map()
 
 function resolvePort(value) {
@@ -39,11 +40,11 @@ async function waitForReady(port, fetchImpl, child, timeoutMs, sleep) {
     if (spawnFailed) {
       // Another TUI may have won the startup race; give its listener one probe.
       if (await isReady(port, fetchImpl)) return
-      throw new Error('No se pudo iniciar Engram. Verificá que engram.exe esté instalado y disponible en PATH.')
+      throw new Error('No se pudo iniciar el túnel Engram VPS. Revisá SSH y la configuración privada.')
     }
     await sleep(Math.min(150, Math.max(1, deadline - Date.now())))
   }
-  throw new Error(`Engram no quedó disponible en 127.0.0.1:${port} dentro del tiempo esperado. Revisá la instalación de engram.`)
+  throw new Error(`Engram no quedó disponible en 127.0.0.1:${port} dentro del tiempo esperado. Revisá el túnel SSH al VPS.`)
 }
 
 async function start({
@@ -54,13 +55,22 @@ async function start({
   platform,
   timeoutMs,
   sleep,
+  readFileSync,
 }) {
+  // A configured remote client must never spawn a local binary, even on failure.
+  if (!existsSync(privateClient)) throw new Error('Direct VPS Engram configuration required')
+  let cfg
+  try { cfg = JSON.parse(readFileSync(privateClient, 'utf8')) } catch {
+    throw new Error('Invalid private Engram client configuration')
+  }
+  if (cfg.mode !== 'remote') throw new Error('Direct VPS Engram configuration required')
+  if (Number(cfg.port) !== port) throw new Error('Engram tunnel port mismatch')
   if (await isReady(port, fetchImpl)) return port
 
-  const executable = existsSync(installedEngram) ? installedEngram : 'engram'
+  const executable = 'python'
   let child
   try {
-    child = spawnImpl(executable, ['serve'], {
+    child = spawnImpl(executable, [remoteWrapper, 'serve'], {
       shell: false,
       windowsHide: true,
       detached: platform === 'win32',
@@ -69,17 +79,18 @@ async function start({
     })
     child?.unref?.()
   } catch {
-    throw new Error('No se pudo iniciar Engram. Verificá que engram.exe esté instalado y disponible en PATH.')
+    throw new Error('No se pudo iniciar el túnel Engram VPS. Revisá SSH y la configuración privada.')
   }
   await waitForReady(port, fetchImpl, child, timeoutMs, sleep)
   return port
 }
 
 export function ensureEngramServer({
-  port: portValue = process.env.ENGRAM_PORT,
+  port: portValue = process.env.ENGRAM_PORT ?? '17437',
   fetchImpl = globalThis.fetch,
   spawnImpl = spawn,
   existsSync = fs.existsSync,
+  readFileSync = fs.readFileSync,
   platform = process.platform,
   timeoutMs = 5000,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -87,7 +98,7 @@ export function ensureEngramServer({
   const port = resolvePort(portValue)
   if (typeof fetchImpl !== 'function') throw new Error('No está disponible fetch para consultar Engram')
   if (startupByPort.has(port)) return startupByPort.get(port)
-  const pending = start({ port, fetchImpl, spawnImpl, existsSync, platform, timeoutMs, sleep })
+  const pending = start({ port, fetchImpl, spawnImpl, existsSync, readFileSync, platform, timeoutMs, sleep })
     .finally(() => startupByPort.delete(port))
   startupByPort.set(port, pending)
   return pending

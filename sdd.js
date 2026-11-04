@@ -1,6 +1,22 @@
 export const agentNames = ['orchestrator', 'explore', 'builder', 'judge', 'build']
 export const markdownAgents = ['orchestrator', 'builder', 'judge']
+export const optionalAgents = ['designer']
 export const builtinAgents = ['build', 'explore']
+export const slimTeam = 'oh-my-opencode-slim'
+export const slimAgents = ['slim-orchestrator', 'slim-explorer', 'slim-oracle', 'slim-designer', 'slim-fixer', 'slim-council', 'slim-observer', 'slim-councillor-alpha', 'slim-councillor-beta']
+function includesDesigner(profile) {
+  const agents = profile?.agents
+  return !!agents && typeof agents === 'object' && !Array.isArray(agents) && Object.hasOwn(agents, 'designer')
+}
+export function roster(profile) {
+  if (profile?.team == null) return includesDesigner(profile) ? [...agentNames, ...optionalAgents] : agentNames
+  if (profile.team === slimTeam) return slimAgents
+  fail(`Equipo desconocido: ${profile.team}`)
+}
+export function markdownRoster(profile) {
+  if (profile?.team === slimTeam) return slimAgents
+  return includesDesigner(profile) ? [...markdownAgents, ...optionalAgents] : markdownAgents
+}
 export const efforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
 
 const modelPattern = /^[\w.-]+\/[\w./-]+$/
@@ -123,12 +139,12 @@ function findObjectProperty(source, key, from, to, keyDepth) {
       i = parsed.after
       continue
     }
-    if (source[i] === '{') {
+    if (source[i] === '{' || source[i] === '[') {
       depth += 1
       i += 1
       continue
     }
-    if (source[i] === '}') {
+    if (source[i] === '}' || source[i] === ']') {
       depth -= 1
       i += 1
       continue
@@ -163,12 +179,12 @@ function findTopLevelProperty(body, key) {
       i = parsed.after
       continue
     }
-    if (body[i] === '{') {
+    if (body[i] === '{' || body[i] === '[') {
       depth += 1
       i += 1
       continue
     }
-    if (body[i] === '}') {
+    if (body[i] === '}' || body[i] === ']') {
       depth -= 1
       i += 1
       continue
@@ -249,28 +265,39 @@ export function normalizeProfile(profile) {
     fail('Perfil inválido')
   }
   const agents = {}
-  for (const agent of agentNames) {
+  for (const agent of roster(profile)) {
     const setting = profile.agents[agent]
     if (!setting || typeof setting !== 'object' || Array.isArray(setting) || !modelPattern.test(setting.model) || !efforts.includes(setting.variant)) {
       fail(`Modelo o esfuerzo inválido: ${agent}`)
     }
     agents[agent] = { model: setting.model, variant: setting.variant }
   }
-  return { agents }
+  return profile.team === slimTeam ? { team: slimTeam, agents } : { agents }
+}
+
+export function setDefaultAgent(source, name) {
+  const root = findRootObject(source)
+  if (!root) fail('No se encontró el objeto raíz en opencode.jsonc')
+  const body = source.slice(root.open + 1, root.close)
+  const property = findTopLevelProperty(body, 'default_agent')
+  if (!property || property.kind !== 'string') fail('Falta default_agent string en opencode.jsonc')
+  const next = replaceStringProperty(body, 'default_agent', name)
+  return `${source.slice(0, root.open + 1)}${next}${source.slice(root.close)}`
 }
 
 export function planActivation(profile, { configSource, agentSources }) {
   const normalized = normalizeProfile(profile)
   const agentsAfter = {}
-  for (const agent of markdownAgents) {
+  for (const agent of markdownRoster(normalized)) {
     const before = agentSources?.[agent]
     if (typeof before !== 'string') fail(`No se encontró el agente ${agent}`)
     agentsAfter[agent] = updateFrontmatter(before, normalized.agents[agent].model, normalized.agents[agent].variant)
   }
   let configAfter = configSource
-  for (const agent of builtinAgents) {
+  for (const agent of normalized.team === slimTeam ? [] : builtinAgents) {
     configAfter = setBuiltin(configAfter, agent, normalized.agents[agent].model, normalized.agents[agent].variant)
   }
+  configAfter = setDefaultAgent(configAfter, normalized.team === slimTeam ? 'slim-orchestrator' : 'orchestrator')
   return { configAfter, agentsAfter }
 }
 

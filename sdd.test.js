@@ -7,9 +7,15 @@ import {
   agentNames,
   applyUpdates,
   markdownAgents,
+  markdownRoster,
   normalizeProfile,
+  optionalAgents,
   planActivation,
+  roster,
   setBuiltin,
+  setDefaultAgent,
+  slimAgents,
+  slimTeam,
   updateFrontmatter,
 } from './sdd.js'
 
@@ -266,4 +272,83 @@ test('planActivation throws before applyUpdates when a builtin block is missing'
     planned = planActivation(profile(), { configSource: broken, agentSources: agentSources() })
   }, /No se encontró el bloque de build/)
   assert.equal(planned, null)
+})
+
+test('Slim activation only changes its markdown and root default, then legacy restores default', () => {
+  const slim = { team: slimTeam, agents: Object.fromEntries(slimAgents.map((id) => [id, { model: 'provider/slim', variant: 'high' }])) }
+  const sources = Object.fromEntries(slimAgents.map((id) => [id, sampleAgent.replaceAll('\n', '\r\n')]))
+  const initial = sampleConfig.replaceAll('\n', '\r\n')
+  const next = planActivation(slim, { configSource: initial, agentSources: sources })
+  assert.equal(next.configAfter, initial.replace('"default_agent": "orchestrator"', '"default_agent": "slim-orchestrator"'))
+  assert.deepEqual(Object.keys(next.agentsAfter), slimAgents)
+  assert.ok(Object.values(next.agentsAfter).every((text) => text.includes('model: provider/slim#high\r\n')))
+  assert.equal(planActivation(slim, { configSource: next.configAfter, agentSources: next.agentsAfter }).configAfter, next.configAfter)
+  const legacy = planActivation(profile(), { configSource: next.configAfter, agentSources: agentSources() })
+  assert.equal(legacy.configAfter, initial)
+  assert.deepEqual(Object.keys(legacy.agentsAfter), markdownAgents)
+})
+
+test('unknown discriminator fails closed and default replacement ignores nested values', () => {
+  assert.throws(() => normalizeProfile({ team: 'other', agents: {} }), /Equipo desconocido/)
+  const source = '{"before":[{"default_agent":"wrong"}],"default_agent":"orchestrator","after": {"secret":"unchanged"}}'
+  assert.equal(setDefaultAgent(source, 'slim-orchestrator'), source.replace('"default_agent":"orchestrator"', '"default_agent":"slim-orchestrator"'))
+  assert.throws(() => setDefaultAgent('{"other":1}', 'orchestrator'), /Falta default_agent/)
+})
+
+test('Slim multi-file partial write failure rolls every file back', () => {
+  const files = { a: 'old-a', b: 'old-b', config: 'old-config' }
+  let failed = false
+  assert.throws(() => applyUpdates(Object.keys(files).map((file) => ({ file, before: files[file], after: `new-${file}` })), (file, content) => {
+    files[file] = content
+    if (file === 'config' && !failed) { failed = true; throw Error('partial') }
+  }), /partial/)
+  assert.deepEqual(files, { a: 'old-a', b: 'old-b', config: 'old-config' })
+})
+
+test('normalizeProfile roundtrips legacy five roles and optional designer six', () => {
+  const five = normalizeProfile(JSON.parse(JSON.stringify(profile())))
+  assert.deepEqual(Object.keys(five.agents), agentNames)
+  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(five))), five)
+
+  const raw = profile({ designer: { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' } })
+  const six = normalizeProfile(JSON.parse(JSON.stringify(raw)))
+  assert.deepEqual(Object.keys(six.agents), [...agentNames, ...optionalAgents])
+  assert.deepEqual(six.agents.designer, { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' })
+  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(six))), six)
+  assert.equal('team' in six, false)
+})
+
+test('designer is optional when absent, present when valid and fails closed when invalid', () => {
+  assert.deepEqual(roster(profile()), agentNames)
+  assert.deepEqual(markdownRoster(profile()), markdownAgents)
+  const withDesigner = profile({ designer: { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' } })
+  assert.deepEqual(roster(withDesigner), [...agentNames, ...optionalAgents])
+  assert.deepEqual(markdownRoster(withDesigner), [...markdownAgents, ...optionalAgents])
+  assert.throws(() => normalizeProfile(profile({ designer: null })), /designer/)
+  assert.throws(() => normalizeProfile(profile({ designer: { model: '', variant: 'high' } })), /designer/)
+  assert.throws(() => normalizeProfile(profile({ designer: { model: 'opencode-go/kimi-k3.1-pro', variant: 'ultra' } })), /designer/)
+})
+
+test('activation six updates designer markdown while preserving body, permissions and unrelated JSONC', () => {
+  const designerSource = sampleAgent.replace('description: Sample agent', 'description: Designer agent')
+  const withDesigner = profile({ designer: { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' } })
+  const planned = planActivation(withDesigner, {
+    configSource: sampleConfig,
+    agentSources: { ...agentSources(), designer: designerSource },
+  })
+  assert.equal(planned.configAfter, sampleConfig)
+  assert.deepEqual(Object.keys(planned.agentsAfter), [...markdownAgents, 'designer'])
+  assert.match(planned.agentsAfter.designer, /^model: opencode-go\/kimi-k3\.1-pro#high$/m)
+  assert.match(planned.agentsAfter.designer, /description: Designer agent/)
+  assert.match(planned.agentsAfter.designer, /mode: subagent/)
+  assert.match(planned.agentsAfter.designer, /- action: edit\r?\n    resource: "\*"\r?\n    effect: deny/)
+  assert.match(planned.agentsAfter.designer, /Body must keep the literal model: provider\/model-old#low line\./)
+  assert.throws(() => planActivation(withDesigner, { configSource: sampleConfig, agentSources: agentSources() }), /No se encontró el agente designer/)
+})
+
+test('activation five does not require designer.md or designer settings', () => {
+  const planned = planActivation(profile(), { configSource: sampleConfig, agentSources: agentSources() })
+  assert.equal(Object.hasOwn(planned.agentsAfter, 'designer'), false)
+  assert.deepEqual(Object.keys(planned.agentsAfter), markdownAgents)
+  assert.equal(planned.configAfter, sampleConfig)
 })

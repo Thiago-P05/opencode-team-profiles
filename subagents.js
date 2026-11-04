@@ -2,6 +2,15 @@ export const purposes = {
   explore: 'Investigar el código; no divide el trabajo',
   builder: 'Implementar una tarea delegada',
   judge: 'Revisar el resultado',
+  designer: 'Diseñar, implementar y revisar UI/UX de GO en el alcance delegado; no toca backend',
+  'slim-explorer': 'Investigar código y documentación externa',
+  'slim-oracle': 'Asesorar en arquitectura, revisión y depuración difícil',
+  'slim-designer': 'Diseñar e implementar UI/UX',
+  'slim-fixer': 'Implementar cambios acotados',
+  'slim-council': 'Sintetizar respuestas completas de consejeros, sin herramientas',
+  'slim-observer': 'Analizar imágenes y PDF; requiere modelo con visión',
+  'slim-councillor-alpha': 'Analizar independientemente como consejero alpha',
+  'slim-councillor-beta': 'Analizar independientemente como consejero beta',
 }
 
 export function formatSubagentModel(raw) {
@@ -22,7 +31,7 @@ export function subagentDetailAlert(name, input) {
       purpose,
       `Modelo: ${model}`,
       `Esfuerzo: ${variant}`,
-      `Invocación: escribí @${name} en el prompt. Este menú solo informa; no lanza el subagente.`,
+      `Invocación: pedí al agente principal que use el subagente ${name}. Este menú solo informa; no lanza el subagente.`,
     ].join('\n'),
   }
 }
