@@ -262,7 +262,7 @@ function teamTitle(active) {
 }
 
 async function memories(ctx) {
-  const cwd = ctx.location?.directory ?? ctx.data.location.default()?.directory ?? process.cwd()
+  const cwd = ctx.location?.directory ?? ctx.data?.location?.default?.()?.directory ?? process.cwd()
   let project = path.basename(cwd).toLowerCase()
   const local = path.join(cwd, '.engram', 'config.json')
   if (fs.existsSync(local)) {

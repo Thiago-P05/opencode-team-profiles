@@ -51,6 +51,122 @@ test('/team registers and opens the existing profile menu without an /sdd alias'
   assert.deepEqual(Array.from(dialog.options, (option) => option.value), ['create', 'ejemplo'])
 })
 
+const fixtureConfig = fs.readFileSync(new URL('./fixtures/opencode.sample.jsonc', import.meta.url), 'utf8')
+const fixtureAgent = fs.readFileSync(new URL('./fixtures/agent.sample.md', import.meta.url), 'utf8')
+const homeRoot = path.join('mock-home', '.config', 'opencode')
+const homeProfiles = path.join(homeRoot, 'full-chatgipiti-profiles')
+
+// A saved profile plus sources that already hold exactly what activating it would
+// write: the shared fixtures are used verbatim, so only the profile values differ.
+function appliedHome(name) {
+  const agents = {
+    orchestrator: { model: 'provider/model-orch', variant: 'low' },
+    explore: { model: 'provider/model-explore', variant: 'xhigh' },
+    builder: { model: 'provider/model-build', variant: 'high' },
+    judge: { model: 'provider/model-judge', variant: 'high' },
+    build: { model: 'provider/model-build', variant: 'high' },
+  }
+  const files = new Map([
+    [path.join(homeProfiles, `${name}.json`), JSON.stringify({ agents })],
+    [path.join(homeRoot, 'opencode.jsonc'), fixtureConfig],
+  ])
+  for (const agent of ['orchestrator', 'builder', 'judge']) {
+    files.set(path.join(homeRoot, 'agent', `${agent}.md`), sdd.updateFrontmatter(fixtureAgent, agents[agent].model, agents[agent].variant))
+  }
+  return files
+}
+
+// Minimal /team harness for the active marker: one in-memory home, one listing,
+// and every mutation (including unlink) fails the test.
+async function menuScenario(files) {
+  const before = new Map(files)
+  const mutations = []
+  const fakefs = {
+    existsSync: (file) => file === homeProfiles || files.has(file),
+    readdirSync: (directory) => {
+      assert.equal(directory, homeProfiles)
+      return [...files.keys()].filter((file) => path.dirname(file) === homeProfiles).map((file) => path.basename(file))
+    },
+    readFileSync: (file) => {
+      assert.ok(files.has(file), `must not read an absent file: ${file}`)
+      return files.get(file)
+    },
+    unlinkSync: (file) => {
+      mutations.push(['unlinkSync', file])
+      assert.fail('listing the profiles must never delete one')
+    },
+    ...Object.fromEntries(['writeFileSync', 'mkdirSync', 'rmdirSync', 'rmSync', 'renameSync', 'linkSync'].map((method) => [method, (...args) => {
+      mutations.push([method, ...args])
+      assert.fail(`unexpected filesystem mutation: ${method}`)
+    }])),
+  }
+  const source = fs.readFileSync(new URL('./tui.js', import.meta.url), 'utf8')
+    .replace(/^import [\s\S]*? from '[^']+'\r?\n/gm, '')
+    .replace('export default Plugin.define(', 'globalThis.plugin = Plugin.define(')
+  const sandbox = { fs: fakefs, os: { homedir: () => 'mock-home' }, path, Error, KeymapLayer, ...sdd,
+    jsx: (type, props) => ({ type, props }), Plugin: { define: (value) => value } }
+  vm.runInNewContext(source, sandbox, { filename: 'tui.js' })
+  let layer
+  let dialog
+  const ctx = {
+    keymap: { layer: (factory) => { layer = factory() } },
+    // No client and no ctx.data at all: the active marker must not need them.
+    ui: {
+      slot: ({ render }) => render(),
+      dialog: { select: async (input) => { dialog = input; return undefined } },
+      toast: { show: (toast) => assert.fail(`unexpected toast: ${toast.message}`) },
+    },
+  }
+  const vnode = sandbox.plugin.setup(ctx)
+  vnode.type(vnode.props)
+  await layer.commands.find((command) => command.slash.name === 'team').run()
+  assert.deepEqual(mutations, [], 'computing the active profile writes and deletes nothing')
+  return { dialog, files, before }
+}
+
+test('/team marks the saved profile whose jsonc and markdown already match', async () => {
+  const { dialog, files, before } = await menuScenario(appliedHome('listo'))
+  assert.equal(dialog.title, 'Equipo de agentes · Activo: listo')
+  const active = dialog.options.find((option) => option.value === 'listo')
+  assert.equal(active.title, 'ACTIVO · listo', 'the active row is unmistakable without relying on glyphs')
+  assert.equal(active.description, 'Perfil activo · Editar o eliminar')
+  const create = dialog.options.find((option) => option.value === 'create')
+  assert.equal(create.title, 'Crear perfil desde configuración actual')
+  assert.equal(create.description, undefined, 'only profiles carry the activate/inactive description')
+  assert.deepEqual(files, before, 'the saved profile, jsonc and agents stay byte-identical')
+})
+
+test('/team marks two saved profiles when both match, and none once one source drifts', async () => {
+  const files = appliedHome('primero')
+  files.set(path.join(homeProfiles, 'segundo.json'), files.get(path.join(homeProfiles, 'primero.json')))
+  const both = await menuScenario(files)
+  assert.equal(both.dialog.title, 'Equipo de agentes · Activos: primero, segundo')
+  assert.match(both.dialog.options.find((option) => option.value === 'segundo').title, /^ACTIVO · segundo$/)
+  const drifted = new Map(files)
+  drifted.set(path.join(homeRoot, 'agent', 'judge.md'), sdd.updateFrontmatter(fixtureAgent, 'provider/model-judge', 'low'))
+  const none = await menuScenario(drifted)
+  assert.equal(none.dialog.title, 'Equipo de agentes · Sin perfil activo')
+  assert.equal(none.dialog.options.some((option) => option.title.startsWith('ACTIVO')), false)
+})
+
+test('/team keeps listing profiles whose active state cannot be computed', async () => {
+  const files = new Map([
+    [path.join(homeProfiles, 'roto.json'), '{ this is not json'],
+    [path.join(homeProfiles, 'incompleto.json'), appliedHome('incompleto').get(path.join(homeProfiles, 'incompleto.json'))],
+    [path.join(homeRoot, 'opencode.jsonc'), fixtureConfig],
+    [path.join(homeRoot, 'agent', 'orchestrator.md'), sdd.updateFrontmatter(fixtureAgent, 'provider/model-orch', 'low')],
+  ])
+  const { dialog, files: after, before } = await menuScenario(files)
+  assert.equal(dialog.title, 'Equipo de agentes · Sin perfil activo', 'an unreadable or incomplete profile never aborts the menu')
+  assert.deepEqual(Array.from(dialog.options, (option) => option.value), ['create', 'roto', 'incompleto'])
+  for (const name of ['roto', 'incompleto']) {
+    const option = dialog.options.find((entry) => entry.value === name)
+    assert.equal(option.title, name, 'the profile stays listed so it can still be edited or deleted')
+    assert.equal(option.description, 'Editar, activar o eliminar')
+  }
+  assert.deepEqual(after, before, 'fail-open never writes')
+})
+
 async function deletionScenario({ team, confirmation, unlinkError, invalidName }) {
   const root = path.join('mock-home', '.config', 'opencode')
   const dir = path.join(root, 'full-chatgipiti-profiles')

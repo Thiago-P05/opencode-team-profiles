@@ -13,8 +13,8 @@ OpenCode V2 CLI plugin for creating, editing, renaming, deleting and activating 
 Requires OpenCode V2 (plugin API 2.0.26) and Node.js 22+ for setup/tests. This package is not published to npm.
 
 ```sh
-git clone https://github.com/Thiago-P05/SDD-Profiles.git
-cd SDD-Profiles
+git clone https://github.com/Thiago-P05/Team-Profiles.git
+cd Team-Profiles
 npm ci --ignore-scripts --omit=optional
 npm test
 ```
@@ -22,7 +22,7 @@ npm test
 Merge the CLI-only plugin into global `~/.config/opencode/cli.json` (or your `XDG_CONFIG_HOME` equivalent), preserving existing settings:
 
 ```json
-{ "plugins": ["/absolute/path/SDD-Profiles"] }
+{ "plugins": ["/absolute/path/Team-Profiles"] }
 ```
 
 OpenTUI/Solid peers come from the OpenCode CLI host; optional peers are omitted for headless checks. Start a new interface; use `/team`, `/subagents` or `/memory`. Remove the plugin entry to disable.
@@ -49,4 +49,4 @@ The portable tests use fixtures/mocks and isolated temporary filesystems; they d
 
 Related project reviewed: [j0k3r-dev-rgl/sdd-engram-plugin](https://github.com/j0k3r-dev-rgl/sdd-engram-plugin), MIT. Similar profile/memory functionality is not proof of copied code; see [NOTICE](NOTICE) for the review scope and preserved upstream notice.
 
-MIT — [LICENSE](LICENSE). [V2 CLI plugins](https://opencode.ai/v2/docs/cli/plugins) · [Repository](https://github.com/Thiago-P05/SDD-Profiles).
+MIT — [LICENSE](LICENSE). [V2 CLI plugins](https://opencode.ai/v2/docs/cli/plugins) · [Repository](https://github.com/Thiago-P05/Team-Profiles).
