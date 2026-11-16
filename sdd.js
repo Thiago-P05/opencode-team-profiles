@@ -301,6 +301,20 @@ export function planActivation(profile, { configSource, agentSources }) {
   return { configAfter, agentsAfter }
 }
 
+// True only when activating `profile` would rewrite nothing: both the JSONC and
+// every markdown agent of its roster already hold the profile's values.
+// Any invalid profile or incomplete source means "not applied", never a throw.
+export function isProfileApplied(profile, { configSource, agentSources } = {}) {
+  try {
+    const normalized = normalizeProfile(profile)
+    const planned = planActivation(normalized, { configSource, agentSources })
+    if (planned.configAfter !== configSource) return false
+    return markdownRoster(normalized).every((agent) => planned.agentsAfter[agent] === agentSources?.[agent])
+  } catch {
+    return false
+  }
+}
+
 export function applyUpdates(updates, writeFile) {
   const applied = []
   let inFlight = null

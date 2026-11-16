@@ -26,7 +26,7 @@ function harness({ team, unlinkError, missing } = {}) {
     [path.join(root, 'agent', 'orchestrator.md'), 'legacy'],
     [path.join(root, 'agents', 'slim-orchestrator.md'), 'slim'],
   ])
-  const before = new Map(files), unlinks = [], toasts = [], screens = [], layers = [], effects = []
+  const before = new Map(files), unlinks = [], toasts = [], screens = [], layers = [], effects = [], fetches = []
   let current, owner, route = { type: 'session', sessionID: 'untouched' }
   const close = () => {
     const old = current
@@ -84,8 +84,11 @@ function harness({ team, unlinkError, missing } = {}) {
   const sandbox = { fs: fakefs, os: { homedir: () => 'isolated-home' }, path, Error, ...sdd, KeymapLayer,
     purposes: { explore: 'read-only' },
     process: { env: {}, cwd: () => 'isolated-project' }, AbortSignal,
-    ensureEngramServer: async () => {},
-    fetch: async () => ({ ok: true, json: async () => [{ id: 42, title: 'Test memory', type: 'discovery' }] }),
+    ensureEngramServer: async () => 17437,
+    fetch: async (url) => {
+      fetches.push(url)
+      return { ok: true, json: async () => [{ id: 42, title: 'Test memory', type: 'discovery' }] }
+    },
     onCleanup: (cleanup) => { assert.ok(owner); owner.cleanups.push(cleanup) },
     createEffect: (effect) => { effects.push({ owner, effect }); effect() },
     jsx: (type, props) => ({ type, props }), Plugin: { define: (value) => value } }
@@ -100,7 +103,9 @@ function harness({ team, unlinkError, missing } = {}) {
   const choose = (value) => { const dialog = current; dialog.resolve(value); close() }
   return { run, action, key, choose, close, files, before, unlinks, toasts, screens, layers, file,
     subagents: () => layers[0].commands.find((c) => c.slash?.name === 'subagents').run(),
+    memory: () => layers[0].commands.find((c) => c.slash?.name === 'memory').run(),
     get current() { return current },
+    get fetches() { return fetches },
     changeRoute() {
       route = { type: 'home' }
       for (const entry of effects) if (!entry.owner.closed) entry.effect()
@@ -135,7 +140,7 @@ for (const team of [undefined, sdd.slimTeam]) {
     assert.deepEqual(h.unlinks, [h.file('alpha')])
     const expected = new Map(h.before); expected.delete(h.file('alpha'))
     assert.deepEqual(h.files, expected, 'configs/agents/other profile byte-identical')
-    assert.deepEqual(Array.from(h.current.input.options, (o) => o.value), ['create', 'beta', 'engram'])
+    assert.deepEqual(Array.from(h.current.input.options, (o) => o.value), ['create', 'beta'])
     assert.equal(h.toasts.length, 1)
     assert.equal(h.toasts[0].variant, 'success')
     assert.equal(h.layers[0].commands.some((c) => c.bind === 'ctrl+d'), false, 'no app/global shortcut')
@@ -189,23 +194,26 @@ test('/subagents invalidates an armed /team before its async catalog request', a
   h.close()
 })
 
-test('ordinary Engram menu selection keeps its original flow without deletion actions', async () => {
-  const h = harness(), running = h.run()
-  h.choose('engram'); await flush()
+test('/memory lists recent observations through the returned tunnel port without touching profiles', async () => {
+  const h = harness(), running = h.memory()
+  await flush()
   assert.match(h.current.input.title, /^Memorias:/)
   assert.equal(h.current.input.options[0].value, '42')
-  assert.equal(h.current.input.actions, undefined)
-  h.close(); await flush()
-  assert.equal(h.current.input.title, 'FULL CHATGIPITI · Equipo de agentes')
-  assert.deepEqual(h.files, h.before)
-  assert.deepEqual(h.unlinks, [])
+  assert.equal(h.current.input.actions, undefined, 'the list has no destructive action')
+  assert.equal(h.fetches.length, 1)
+  assert.match(h.fetches[0], /^http:\/\/127\.0\.0\.1:17437\/observations\/recent\?project=/,
+    'the port comes from ensureEngramServer, never the remote 7437')
+  assert.match(h.fetches[0], /[?&]limit=/)
+  assert.deepEqual(h.unlinks, [], 'listing memories deletes nothing')
+  assert.deepEqual(h.files, h.before, 'profiles, config and agents stay byte-identical')
   h.close(); await running
+  assert.equal(h.current, undefined, 'closing the list returns cleanly and opens nothing else')
 })
 
 test('selection/search changes before arming use the current action value only', async () => {
   const h = harness(), running = h.run()
   // The host owns filtering/navigation, and passes its current selected value.
-  h.action('create'); h.action('engram'); h.action('CREATE'); h.action(undefined)
+  h.action('create'); h.action('subagents'); h.action('CREATE'); h.action(undefined)
   h.action('../escape'); h.action('not-listed')
   assert.equal(h.current.kind, 'select')
   h.action('beta'); h.key('ctrl+d'); await flush()

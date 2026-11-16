@@ -8,7 +8,7 @@ const remoteWrapper = path.join(os.homedir(), '.config', 'engram', 'run.py')
 const startupByPort = new Map()
 
 function resolvePort(value) {
-  const raw = value == null || value === '' ? '7437' : String(value)
+  const raw = value == null || value === '' ? '17437' : String(value)
   if (!/^\d+$/.test(raw)) throw new Error('ENGRAM_PORT debe ser un puerto válido (1–65535)')
   const port = Number(raw)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -64,7 +64,12 @@ async function start({
     throw new Error('Invalid private Engram client configuration')
   }
   if (cfg.mode !== 'remote') throw new Error('Direct VPS Engram configuration required')
-  if (Number(cfg.port) !== port) throw new Error('Engram tunnel port mismatch')
+  // A mismatched port is almost always a misconfigured ENGRAM_PORT: say so instead
+  // of failing with an opaque handshake error.
+  if (Number(cfg.port) !== port) {
+    throw new Error(`ENGRAM_PORT=${port} no coincide con el puerto local del túnel Engram (${cfg.port} en la configuración privada). Quitá ENGRAM_PORT o usá ${cfg.port}.`)
+  }
+
   if (await isReady(port, fetchImpl)) return port
 
   const executable = 'python'

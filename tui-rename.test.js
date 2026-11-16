@@ -159,7 +159,7 @@ for (const team of [undefined, sdd.slimTeam]) {
     assert.equal(result.prompts[0]?.title, `Nuevo nombre del perfil ${original}`)
     assert.equal(result.screens[3].title, `Perfil · ${renamed}`, 'the renamed profile menu opens with the roster')
     assert.deepEqual(Array.from(result.screens[3].options, (option) => option.value), [...rosterKeys, 'activate', 'rename', 'delete'])
-    assert.equal(result.screens[4].title, 'FULL CHATGIPITI · Equipo de agentes')
+    assert.equal(result.screens[4].title, 'Equipo de agentes · Sin perfil activo')
     const listing = result.listings.at(-1) ?? []
     assert.equal(listing.includes(`${renamed}.json`), true, 'the listing shows the new name')
     assert.equal(listing.includes(`${original}.json`), false, 'the listing no longer shows the old name')
@@ -215,7 +215,7 @@ for (const team of [undefined, sdd.slimTeam]) {
     assert.match(result.toasts[0].message, /Nombre de perfil inválido/)
   })
 
-  for (const [reservedCase, reserved] of [['lowercase', 'create'], ['uppercase', 'CREATE'], ['lowercase', 'engram'], ['uppercase', 'ENGRAM']]) {
+  for (const [reservedCase, reserved] of [['lowercase', 'create'], ['uppercase', 'CREATE']]) {
     test(`/team ${label} rename refuses the reserved menu ${reservedCase} name ${reserved}`, async () => {
       const result = await renameScenario({
         team,

@@ -47,8 +47,8 @@ test('/team registers and opens the existing profile menu without an /sdd alias'
   assert.equal(subagents?.slash.name, 'subagents')
 
   await team.run()
-  assert.equal(dialog.title, 'FULL CHATGIPITI · Equipo de agentes')
-  assert.deepEqual(Array.from(dialog.options, (option) => option.value), ['create', 'ejemplo', 'engram'])
+  assert.equal(dialog.title, 'Equipo de agentes · Sin perfil activo')
+  assert.deepEqual(Array.from(dialog.options, (option) => option.value), ['create', 'ejemplo'])
 })
 
 async function deletionScenario({ team, confirmation, unlinkError, invalidName }) {
@@ -69,6 +69,11 @@ async function deletionScenario({ team, confirmation, unlinkError, invalidName }
   const before = new Map(files)
   const unlinks = []
   const reads = []
+  // Tracks files that were really removed, so the "never reload a deleted
+  // profile" guarantee survives the active-state probe /team now performs on
+  // every menu iteration.
+  const removed = []
+  const readLog = []
   const listings = []
   const mutations = []
   const fakefs = {
@@ -81,6 +86,7 @@ async function deletionScenario({ team, confirmation, unlinkError, invalidName }
     },
     readFileSync: (file) => {
       reads.push(file)
+      readLog.push({ file, afterRemoval: removed.includes(file) })
       assert.ok(files.has(file), 'must not load a deleted or unrelated file')
       return files.get(file)
     },
@@ -89,6 +95,7 @@ async function deletionScenario({ team, confirmation, unlinkError, invalidName }
       assert.equal(file, target)
       if (unlinkError) throw new Error('simulated unlink failure')
       assert.equal(files.delete(file), true)
+      removed.push(file)
     },
     ...Object.fromEntries(['writeFileSync', 'mkdirSync', 'rmdirSync', 'rmSync', 'renameSync'].map((method) => [method, (...args) => {
       mutations.push([method, ...args])
@@ -132,7 +139,8 @@ async function deletionScenario({ team, confirmation, unlinkError, invalidName }
   assert.equal(listings[1].includes(`${name}.json`), !deleted)
   if (invalidName) {
     assert.equal(confirms.length, 0)
-    assert.deepEqual(reads, [])
+    assert.ok(reads.every((file) => path.dirname(file) === dir), 'traversal is rejected before any config or agent read')
+    assert.equal(reads.some((file) => file.includes('escape')), false)
     assert.equal(toasts.length, 1)
     assert.equal(toasts[0].variant, 'error')
     assert.match(toasts[0].message, /Nombre de perfil inválido/)
@@ -148,14 +156,14 @@ async function deletionScenario({ team, confirmation, unlinkError, invalidName }
   const rename = screens[1].options.find((option) => option.value === 'rename')
   assert.equal(rename?.title, 'Renombrar perfil')
   if (deleted || unlinkError) {
-    assert.deepEqual(reads, [target], 'never reload the deleted profile')
-    assert.equal(screens[2].title, 'FULL CHATGIPITI · Equipo de agentes')
+    assert.deepEqual(readLog.filter((entry) => entry.afterRemoval), [], 'never reload a deleted profile')
+    assert.equal(screens[2].title, 'Equipo de agentes · Sin perfil activo')
     assert.equal(toasts.length, 1)
     assert.equal(toasts[0].variant, unlinkError ? 'error' : 'success')
     assert.equal(toasts[0].message, unlinkError ? 'simulated unlink failure' : `Perfil ${name} eliminado.`)
   } else {
-    assert.deepEqual(reads, [target, target], 'cancel resumes the same profile menu')
-    assert.equal(screens[2].title, `Perfil · ${name}`)
+    assert.equal(screens[2].title, `Perfil · ${name}`, 'cancel resumes the same profile menu')
+    assert.ok(reads.filter((file) => file === target).length >= 2, 'the profile is opened again only while it still exists')
     assert.deepEqual(toasts, [])
   }
 }

@@ -60,6 +60,17 @@ test('rejects malformed ports before making network or process calls', async () 
   assert.equal(called, false)
 })
 
+test('a mismatched ENGRAM_PORT fails explicitly before probing or spawning', async () => {
+  let spawned = false
+  await assert.rejects(ensureEngramServer({
+    ...privateConfig,
+    port: 7437,
+    fetchImpl: async () => assert.fail('must not probe the remote port locally'),
+    spawnImpl: () => { spawned = true },
+  }), /ENGRAM_PORT=7437 no coincide con el puerto local del túnel Engram \(17437/)
+  assert.equal(spawned, false)
+})
+
 test('does not report readiness for a non-array response and times out usefully', async () => {
   await assert.rejects(ensureEngramServer({
     ...privateConfig,

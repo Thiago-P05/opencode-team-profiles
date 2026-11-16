@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import {
   agentNames,
   applyUpdates,
+  isProfileApplied,
   markdownAgents,
   markdownRoster,
   normalizeProfile,
@@ -147,6 +148,61 @@ test('planActivation is fully idempotent when everything already matches', () =>
   for (const agent of markdownAgents) assert.equal(planned.agentsAfter[agent], sources[agent])
 })
 
+test('isProfileApplied is true when the jsonc and every markdown agent already match', () => {
+  const applied = agentSources({
+    orchestrator: updateFrontmatter(sampleAgent, 'provider/model-orch', 'low'),
+    builder: updateFrontmatter(sampleAgent, 'provider/model-build', 'high'),
+    judge: updateFrontmatter(sampleAgent, 'provider/model-judge', 'high'),
+  })
+  assert.equal(isProfileApplied(profile(), { configSource: sampleConfig, agentSources: applied }), true,
+    'activating again would rewrite nothing')
+  // The same sources that are already applied are reported as such for a Slim profile too.
+  const slim = { team: slimTeam, agents: Object.fromEntries(slimAgents.map((id) => [id, { model: 'provider/slim', variant: 'high' }])) }
+  const slimSources = Object.fromEntries(slimAgents.map((id) => [id, updateFrontmatter(sampleAgent, 'provider/slim', 'high')]))
+  const slimConfig = sampleConfig.replace('"default_agent": "orchestrator"', '"default_agent": "slim-orchestrator"')
+  assert.equal(isProfileApplied(slim, { configSource: slimConfig, agentSources: slimSources }), true)
+})
+
+test('isProfileApplied is false as soon as the jsonc or one markdown agent differs', () => {
+  const applied = agentSources({
+    orchestrator: updateFrontmatter(sampleAgent, 'provider/model-orch', 'low'),
+    builder: updateFrontmatter(sampleAgent, 'provider/model-build', 'high'),
+    judge: updateFrontmatter(sampleAgent, 'provider/model-judge', 'high'),
+  })
+  for (const configSource of [
+    sampleConfig.replace('"default_agent": "orchestrator"', '"default_agent": "build"'),
+    sampleConfig.replace('provider/model-build#high', 'provider/model-build#low'),
+    sampleConfig.replace('provider/model-explore#xhigh', 'provider/model-explore#low'),
+  ]) {
+    assert.equal(isProfileApplied(profile(), { configSource, agentSources: applied }), false)
+  }
+  for (const judge of [
+    sampleAgent,
+    updateFrontmatter(sampleAgent, 'provider/model-judge', 'low'),
+    updateFrontmatter(sampleAgent, 'other/model-judge', 'high'),
+  ]) {
+    assert.equal(isProfileApplied(profile(), { configSource: sampleConfig, agentSources: { ...applied, judge } }), false,
+      'a single different markdown agent means the profile is not applied')
+  }
+  assert.equal(isProfileApplied(profile(), { configSource: sampleConfig, agentSources: { ...applied } }), true,
+    'the untouched control sources still report applied')
+})
+
+test('isProfileApplied fails closed for an invalid profile or incomplete sources', () => {
+  const applied = agentSources({
+    orchestrator: updateFrontmatter(sampleAgent, 'provider/model-orch', 'low'),
+    builder: updateFrontmatter(sampleAgent, 'provider/model-build', 'high'),
+    judge: updateFrontmatter(sampleAgent, 'provider/model-judge', 'high'),
+  })
+  assert.equal(isProfileApplied({ agents: {} }, { configSource: sampleConfig, agentSources: applied }), false)
+  assert.equal(isProfileApplied({ team: 'other', agents: {} }, { configSource: sampleConfig, agentSources: applied }), false)
+  assert.equal(isProfileApplied(null, { configSource: sampleConfig, agentSources: applied }), false)
+  assert.equal(isProfileApplied(profile(), {}), false, 'missing config and agent sources are not applied')
+  assert.equal(isProfileApplied(profile(), { configSource: sampleConfig }), false, 'missing markdown sources are not applied')
+  assert.equal(isProfileApplied(profile(), { configSource: sampleConfig, agentSources: { orchestrator: applied.orchestrator } }), false)
+  assert.equal(isProfileApplied(profile(), { configSource: '{"agents":{}}', agentSources: applied }), false)
+})
+
 test('planActivation does not rewrite MCP when builtins change', () => {
   const planned = planActivation(profile({
     build: { model: 'provider/model-next', variant: 'medium' },
@@ -276,8 +332,10 @@ test('planActivation throws before applyUpdates when a builtin block is missing'
 
 test('Slim activation only changes its markdown and root default, then legacy restores default', () => {
   const slim = { team: slimTeam, agents: Object.fromEntries(slimAgents.map((id) => [id, { model: 'provider/slim', variant: 'high' }])) }
-  const sources = Object.fromEntries(slimAgents.map((id) => [id, sampleAgent.replaceAll('\n', '\r\n')]))
-  const initial = sampleConfig.replaceAll('\n', '\r\n')
+  // Normalize to LF first: on Windows the fixtures may already be checked out with
+  // CRLF, and a blind replaceAll would turn every line ending into CRCRLF.
+  const sources = Object.fromEntries(slimAgents.map((id) => [id, sampleAgent.replace(/\r\n/g, '\n').replaceAll('\n', '\r\n')]))
+  const initial = sampleConfig.replace(/\r\n/g, '\n').replaceAll('\n', '\r\n')
   const next = planActivation(slim, { configSource: initial, agentSources: sources })
   assert.equal(next.configAfter, initial.replace('"default_agent": "orchestrator"', '"default_agent": "slim-orchestrator"'))
   assert.deepEqual(Object.keys(next.agentsAfter), slimAgents)

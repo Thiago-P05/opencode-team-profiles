@@ -9,6 +9,7 @@ import { ensureEngramServer } from './engram-server.js'
 import {
   applyUpdates,
   efforts,
+  isProfileApplied,
   markdownRoster,
   normalizeProfile,
   planActivation,
@@ -51,7 +52,7 @@ function save(name, profile) {
 }
 
 // Values of the top-level /team menu: renaming into them (any case) would hijack that menu.
-const menuReservedNames = ['create', 'engram']
+const menuReservedNames = ['create']
 
 // Returns the destination path for renaming `name` to `next`, or undefined for a clear no-op.
 // Only reads happen here; the file transfer is deferred to transferProfile.
@@ -226,6 +227,40 @@ function activate(_name, profile) {
   }
 }
 
+// Reads the exact files an activation of `profile` would compare against.
+// Returns undefined as soon as one of them is absent, so nothing is read blind.
+function activationSources(profile) {
+  const dir = profile.team === slimTeam ? slimAgentDir : agentDir
+  const agentSources = {}
+  for (const agent of markdownRoster(profile)) {
+    const file = path.join(dir, `${agent}.md`)
+    if (!fs.existsSync(file)) return undefined
+    agentSources[agent] = fs.readFileSync(file, 'utf8')
+  }
+  if (!fs.existsSync(configFile)) return undefined
+  return { configSource: fs.readFileSync(configFile, 'utf8'), agentSources }
+}
+
+// Saved profiles whose activation would change nothing on disk. Read-only and
+// fail-open for the menu: a missing file or a broken profile is just "not active".
+function activeProfiles(available) {
+  const active = []
+  for (const name of available) {
+    try {
+      const profile = load(name)
+      const sources = activationSources(profile)
+      if (sources && isProfileApplied(profile, sources)) active.push(name)
+    } catch { /* never block /team because of one profile */ }
+  }
+  return active
+}
+
+function teamTitle(active) {
+  if (active.length === 1) return `Equipo de agentes · Activo: ${active[0]}`
+  if (active.length > 1) return `Equipo de agentes · Activos: ${active.join(', ')}`
+  return 'Equipo de agentes · Sin perfil activo'
+}
+
 async function memories(ctx) {
   const cwd = ctx.location?.directory ?? ctx.data.location.default()?.directory ?? process.cwd()
   let project = path.basename(cwd).toLowerCase()
@@ -237,11 +272,10 @@ async function memories(ctx) {
     } catch { /* usar el nombre del directorio */ }
   }
   let observations
-  const port = Number(process.env.ENGRAM_PORT ?? 7437)
   try {
-    await ensureEngramServer({ port })
+    const port = await ensureEngramServer({ timeoutMs: 15000 })
     const response = await fetch(`http://127.0.0.1:${port}/observations/recent?project=${encodeURIComponent(project)}&limit=50`, {
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(5000),
     })
     if (!response.ok) fail(`Engram respondió ${response.status}`)
     observations = await response.json()
@@ -403,12 +437,12 @@ function keyboardDelete(ctx, view, name) {
   })
 }
 
-async function pickProfile(ctx, view, available, options) {
+async function pickProfile(ctx, view, available, active, options) {
   let live = true
   let pending
   try {
     const choice = selected(await ctx.ui.dialog.select({
-      title: 'FULL CHATGIPITI · Equipo de agentes', options,
+      title: teamTitle(active), options,
       actions: [{
         bind: 'ctrl+d', title: 'Eliminar perfil',
         onTrigger(value) {
@@ -444,20 +478,19 @@ async function profiles(ctx) {
     const available = fs.existsSync(profileDir)
       ? fs.readdirSync(profileDir).filter((name) => /^[a-z0-9][a-z0-9_-]*\.json$/i.test(name)).map((name) => name.slice(0, -5))
       : []
-    const result = await pickProfile(ctx, view, available, [
+    // Recomputed on every iteration so the marker follows activation, rename and deletion.
+    const active = activeProfiles(available)
+    const result = await pickProfile(ctx, view, available, active, [
       { title: 'Crear perfil desde configuración actual', value: 'create' },
-      ...available.map((name) => ({ title: name, value: name, description: 'Editar, activar o eliminar' })),
-      { title: 'Memorias Engram', value: 'engram' },
+      ...available.map((name) => active.includes(name)
+        ? { title: `ACTIVO · ${name}`, value: name, description: 'Perfil activo · Editar o eliminar' }
+        : { title: name, value: name, description: 'Editar, activar o eliminar' }),
     ])
     if (teamViews.get(ctx) !== view) return
     if (result.refresh) continue
     const choice = result.choice
     if (!choice) return
     try {
-      if (choice === 'engram') {
-        await memories(ctx)
-        continue
-      }
       let name = choice
       if (choice === 'create') {
         const raw = await ctx.ui.dialog.prompt({ title: 'Nombre del nuevo perfil', placeholder: 'mi-perfil' })
@@ -615,6 +648,15 @@ function commands(ctx) {
         palette: true,
         slash: { name: 'subagents' },
         run: () => subagents(ctx).catch((error) => toastError(ctx, error)),
+      },
+      {
+        id: 'full-chatgipiti.memory',
+        title: 'FULL CHATGIPITI · Memorias Engram',
+        description: 'Ver memorias recientes del proyecto en Engram',
+        group: 'FULL CHATGIPITI',
+        palette: true,
+        slash: { name: 'memory' },
+        run: () => memories(ctx).catch((error) => toastError(ctx, error)),
       },
     ],
   }
