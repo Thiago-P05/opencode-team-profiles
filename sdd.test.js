@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import {
   agentNames,
   applyUpdates,
+  builtinAgents,
   isProfileApplied,
   markdownAgents,
   markdownRoster,
@@ -30,7 +31,6 @@ function profile(overrides = {}) {
     explore: { model: 'provider/model-explore', variant: 'xhigh' },
     builder: { model: 'provider/model-build', variant: 'high' },
     judge: { model: 'provider/model-judge', variant: 'high' },
-    build: { model: 'provider/model-build', variant: 'high' },
     ...overrides,
   }
   return { agents }
@@ -171,7 +171,6 @@ test('isProfileApplied is false as soon as the jsonc or one markdown agent diffe
   })
   for (const configSource of [
     sampleConfig.replace('"default_agent": "orchestrator"', '"default_agent": "build"'),
-    sampleConfig.replace('provider/model-build#high', 'provider/model-build#low'),
     sampleConfig.replace('provider/model-explore#xhigh', 'provider/model-explore#low'),
   ]) {
     assert.equal(isProfileApplied(profile(), { configSource, agentSources: applied }), false)
@@ -203,15 +202,26 @@ test('isProfileApplied fails closed for an invalid profile or incomplete sources
   assert.equal(isProfileApplied(profile(), { configSource: '{"agents":{}}', agentSources: applied }), false)
 })
 
-test('planActivation does not rewrite MCP when builtins change', () => {
+test('native Build, Plan and the global model do not affect the active profile', () => {
+  const applied = agentSources({
+    orchestrator: updateFrontmatter(sampleAgent, 'provider/model-orch', 'low'),
+    builder: updateFrontmatter(sampleAgent, 'provider/model-build', 'high'),
+    judge: updateFrontmatter(sampleAgent, 'provider/model-judge', 'high'),
+  })
+  const configSource = sampleConfig
+    .replace('provider/model-build#high', 'provider/native-build#max')
+    .replace('provider/model-plan', 'provider/native-plan')
+    .replace('provider/global-model', 'provider/other-global-model')
+  assert.equal(isProfileApplied(profile(), { configSource, agentSources: applied }), true)
+})
+
+test('planActivation updates explore without rewriting native modes or unrelated JSONC', () => {
   const planned = planActivation(profile({
     build: { model: 'provider/model-next', variant: 'medium' },
+    plan: { model: 'provider/other-plan', variant: 'max' },
+    explore: { model: 'provider/other-explore', variant: 'medium' },
   }), { configSource: sampleConfig, agentSources: agentSources() })
-  assert.match(planned.configAfter, /"model": "provider\/model-next#medium"/)
-  assert.equal(
-    planned.configAfter.slice(planned.configAfter.indexOf('"mcp"')),
-    sampleConfig.slice(sampleConfig.indexOf('"mcp"')),
-  )
+  assert.equal(planned.configAfter, sampleConfig.replace('provider/model-explore#xhigh', 'provider/other-explore#medium'))
 })
 
 test('applyUpdates skips unchanged files and rolls back partial writes', () => {
@@ -282,37 +292,34 @@ test('tui.js plans activation before writing and does not fail unchanged jsonc',
   assert.doesNotMatch(source, /\[\^}\]\*\?/)
 })
 
-test('agent lists and saved schema do not include planner', () => {
-  assert.deepEqual(agentNames, ['orchestrator', 'explore', 'builder', 'judge', 'build'])
+test('team agent lists contain only the roles managed by /team', () => {
+  assert.deepEqual(agentNames, ['orchestrator', 'explore', 'builder', 'judge'])
   assert.deepEqual(markdownAgents, ['orchestrator', 'builder', 'judge'])
-  assert.equal(agentNames.includes('planner'), false)
-  assert.equal(markdownAgents.includes('planner'), false)
+  assert.deepEqual(builtinAgents, ['explore'])
+  assert.deepEqual(optionalAgents, ['designer'])
 })
 
-test('normalizeProfile drops a retired planner field and keeps the other models', () => {
+test('normalizeProfile ignores legacy native modes and planner even when invalid', () => {
   const raw = profile({
-    planner: { model: 'provider/model-plan', variant: 'medium' },
+    build: { model: 'invalid', variant: 'invalid' },
+    plan: null,
+    planner: false,
   })
-  const normalized = normalizeProfile(raw)
-  assert.equal(normalized.agents.planner, undefined)
-  assert.deepEqual(Object.keys(normalized.agents), ['orchestrator', 'explore', 'builder', 'judge', 'build'])
-  assert.equal(normalized.agents.orchestrator.model, 'provider/model-orch')
-  assert.equal(normalized.agents.explore.model, 'provider/model-explore')
-  assert.equal(normalized.agents.explore.variant, 'xhigh')
-  assert.equal(normalized.agents.builder.model, 'provider/model-build')
-  assert.equal(normalized.agents.judge.variant, 'high')
-  assert.equal(normalized.agents.build.model, 'provider/model-build')
+  assert.deepEqual(normalizeProfile(raw), profile())
 })
 
-test('planActivation ignores an extra planner field and does not require planner.md', () => {
+test('planActivation accepts invalid legacy fields without native agent blocks or Markdown', () => {
+  const configSource = '{"default_agent":"orchestrator","agents":{"explore":{"model":"provider/model-explore#xhigh"}}}'
   const planned = planActivation(profile({
-    planner: { model: 'provider/obsolete', variant: 'max' },
-  }), { configSource: sampleConfig, agentSources: agentSources() })
-  assert.equal(Object.hasOwn(planned.agentsAfter, 'planner'), false)
+    build: false,
+    plan: { model: '', variant: 'unknown' },
+    planner: null,
+  }), { configSource, agentSources: agentSources() })
+  assert.deepEqual(Object.keys(planned.agentsAfter), markdownAgents)
   assert.match(planned.agentsAfter.orchestrator, /model: provider\/model-orch#low/)
   assert.match(planned.agentsAfter.builder, /model: provider\/model-build#high/)
   assert.match(planned.agentsAfter.judge, /model: provider\/model-judge#high/)
-  assert.equal(planned.configAfter, sampleConfig)
+  assert.equal(planned.configAfter, configSource)
 })
 
 test('planActivation still rejects a profile missing a required agent even if planner is present', () => {
@@ -321,13 +328,10 @@ test('planActivation still rejects a profile missing a required agent even if pl
   assert.throws(() => planActivation(raw, { configSource: sampleConfig, agentSources: agentSources() }), /builder/)
 })
 
-test('planActivation throws before applyUpdates when a builtin block is missing', () => {
-  const broken = '{\n  "agents": {\n    "explore": { "model": "provider/model-explore#xhigh" }\n  }\n}\n'
-  let planned = null
-  assert.throws(() => {
-    planned = planActivation(profile(), { configSource: broken, agentSources: agentSources() })
-  }, /No se encontró el bloque de build/)
-  assert.equal(planned, null)
+test('planActivation still requires the explore config block', () => {
+  const broken = '{"default_agent":"orchestrator","agents":{"build":{"model":"provider/model-build#high"}}}'
+  assert.throws(() => planActivation(profile(), { configSource: broken, agentSources: agentSources() }),
+    /No se encontró el bloque de explore/)
 })
 
 test('Slim activation only changes its markdown and root default, then legacy restores default', () => {
@@ -363,17 +367,17 @@ test('Slim multi-file partial write failure rolls every file back', () => {
   assert.deepEqual(files, { a: 'old-a', b: 'old-b', config: 'old-config' })
 })
 
-test('normalizeProfile roundtrips legacy five roles and optional designer six', () => {
-  const five = normalizeProfile(JSON.parse(JSON.stringify(profile())))
-  assert.deepEqual(Object.keys(five.agents), agentNames)
-  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(five))), five)
+test('normalizeProfile roundtrips a team profile with or without designer', () => {
+  const standard = normalizeProfile(JSON.parse(JSON.stringify(profile())))
+  assert.deepEqual(Object.keys(standard.agents), agentNames)
+  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(standard))), standard)
 
   const raw = profile({ designer: { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' } })
-  const six = normalizeProfile(JSON.parse(JSON.stringify(raw)))
-  assert.deepEqual(Object.keys(six.agents), [...agentNames, ...optionalAgents])
-  assert.deepEqual(six.agents.designer, { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' })
-  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(six))), six)
-  assert.equal('team' in six, false)
+  const extended = normalizeProfile(JSON.parse(JSON.stringify(raw)))
+  assert.deepEqual(Object.keys(extended.agents), [...agentNames, ...optionalAgents])
+  assert.deepEqual(extended.agents.designer, { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' })
+  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(extended))), extended)
+  assert.equal('team' in extended, false)
 })
 
 test('designer is optional when absent, present when valid and fails closed when invalid', () => {
@@ -387,7 +391,7 @@ test('designer is optional when absent, present when valid and fails closed when
   assert.throws(() => normalizeProfile(profile({ designer: { model: 'opencode-go/kimi-k3.1-pro', variant: 'ultra' } })), /designer/)
 })
 
-test('activation six updates designer markdown while preserving body, permissions and unrelated JSONC', () => {
+test('activation updates designer markdown while preserving body, permissions and unrelated JSONC', () => {
   const designerSource = sampleAgent.replace('description: Sample agent', 'description: Designer agent')
   const withDesigner = profile({ designer: { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' } })
   const planned = planActivation(withDesigner, {
@@ -404,7 +408,7 @@ test('activation six updates designer markdown while preserving body, permission
   assert.throws(() => planActivation(withDesigner, { configSource: sampleConfig, agentSources: agentSources() }), /No se encontró el agente designer/)
 })
 
-test('activation five does not require designer.md or designer settings', () => {
+test('activation without designer does not require designer.md or designer settings', () => {
   const planned = planActivation(profile(), { configSource: sampleConfig, agentSources: agentSources() })
   assert.equal(Object.hasOwn(planned.agentsAfter, 'designer'), false)
   assert.deepEqual(Object.keys(planned.agentsAfter), markdownAgents)

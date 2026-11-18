@@ -23,11 +23,12 @@ const source = fs.readFileSync(new URL('./tui.js', import.meta.url), 'utf8')
 const sampleConfig = fs.readFileSync(new URL('./fixtures/opencode.sample.jsonc', import.meta.url), 'utf8')
 const sampleAgent = fs.readFileSync(new URL('./fixtures/agent.sample.md', import.meta.url), 'utf8')
 
-async function scenario({ team, initialAgent = 'orchestrator', home = false, navigate = false, failure, realClient = false } = {}) {
+async function scenario({ team, initialAgent = 'orchestrator', legacyEntries, selectedAgent = team === sdd.slimTeam ? 'slim-orchestrator' : 'orchestrator', home = false, navigate = false, failure, realClient = false } = {}) {
   const root = path.join('mock-home', '.config', 'opencode')
   const dir = path.join(root, 'full-chatgipiti-profiles')
   const profile = { ...(team ? { team } : {}), agents: {} }
   for (const agent of sdd.roster(profile)) profile.agents[agent] = { model: 'openrouter/provider/model/with/slashes', variant: 'xhigh' }
+  Object.assign(profile.agents, legacyEntries)
   const files = new Map([
     [path.join(dir, 'GO.json'), JSON.stringify(profile)],
     [path.join(dir, 'other.json'), 'other preset'],
@@ -50,8 +51,6 @@ async function scenario({ team, initialAgent = 'orchestrator', home = false, nav
   const historyBefore = structuredClone(messageState)
   let route = home ? { type: 'home' } : { type: 'session', sessionID: original.id }
   const location = { directory: 'original-location' }
-  const selectedAgent = sdd.roster(profile).includes(initialAgent) ? initialAgent
-    : team === sdd.slimTeam ? 'slim-orchestrator' : 'orchestrator'
   const expectedModel = { providerID: 'openrouter', id: 'provider/model/with/slashes', variant: 'xhigh' }
   const fakefs = {
     existsSync: (file) => file === dir || files.has(file),
@@ -193,7 +192,11 @@ async function scenario({ team, initialAgent = 'orchestrator', home = false, nav
     assert.doesNotMatch(toasts[0].message, /Defaults globales .* aplicados/)
   } else {
     assert.ok(writes.length, 'global defaults must still be applied')
-    assert.match(files.get(path.join(root, 'opencode.jsonc')), new RegExp(`default_agent.*${team === sdd.slimTeam ? 'slim-orchestrator' : 'orchestrator'}`))
+    const expectedConfig = team === sdd.slimTeam
+      ? sampleConfig.replace('"default_agent": "orchestrator"', '"default_agent": "slim-orchestrator"')
+      : sampleConfig.replace('provider/model-explore#xhigh', 'openrouter/provider/model/with/slashes#xhigh')
+    assert.equal(files.get(path.join(root, 'opencode.jsonc')), expectedConfig,
+      'native modes, global model and unrelated JSONC remain byte-for-byte intact')
     const agentFile = path.join(root, team === sdd.slimTeam ? 'agents' : 'agent', `${team === sdd.slimTeam ? 'slim-orchestrator' : 'orchestrator'}.md`)
     assert.match(files.get(agentFile), /model: openrouter\/provider\/model\/with\/slashes#xhigh/)
     if (failure) assert.match(toasts[0].message, /Defaults globales del perfil GO aplicados/)
@@ -225,10 +228,16 @@ async function scenario({ team, initialAgent = 'orchestrator', home = false, nav
 }
 
 test('/team GO legacy replaces a persisted old override and variant for subsequent running-session turns', () => scenario())
-test('/team legacy preserves native build when it belongs to the roster', () => scenario({ initialAgent: 'build' }))
+for (const initialAgent of ['build', 'plan']) {
+  test(`/team falls back to orchestrator from native ${initialAgent} without changing native config`, () => scenario({
+    initialAgent,
+    legacyEntries: { build: { model: 'provider/old-build', variant: 'high' }, plan: null, planner: false },
+  }))
+}
+test('/team preserves a session using the team explore subagent', () => scenario({ initialAgent: 'explore', selectedAgent: 'explore' }))
 test('/team legacy to Slim selects slim-orchestrator', () => scenario({ team: sdd.slimTeam }))
 test('/team Slim to legacy selects orchestrator', () => scenario({ initialAgent: 'slim-fixer' }))
-test('/team Slim preserves a matching specialist', () => scenario({ team: sdd.slimTeam, initialAgent: 'slim-fixer' }))
+test('/team Slim preserves a matching specialist', () => scenario({ team: sdd.slimTeam, initialAgent: 'slim-fixer', selectedAgent: 'slim-fixer' }))
 test('/team home applies global defaults without accessing a session API', () => scenario({ home: true }))
 test('/team stays bound to the original session while dialogs and API calls await', () => scenario({ navigate: true }))
 for (const failure of ['get', 'missingAPI', 'fs', 'catalog', 'switchAgent', 'switchModel', 'session.sync']) {

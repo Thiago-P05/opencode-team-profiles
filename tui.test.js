@@ -58,27 +58,27 @@ const homeProfiles = path.join(homeRoot, 'full-chatgipiti-profiles')
 
 // A saved profile plus sources that already hold exactly what activating it would
 // write: the shared fixtures are used verbatim, so only the profile values differ.
-function appliedHome(name) {
+function appliedHome(name, extraAgents = {}) {
   const agents = {
     orchestrator: { model: 'provider/model-orch', variant: 'low' },
     explore: { model: 'provider/model-explore', variant: 'xhigh' },
     builder: { model: 'provider/model-build', variant: 'high' },
     judge: { model: 'provider/model-judge', variant: 'high' },
-    build: { model: 'provider/model-build', variant: 'high' },
+    ...extraAgents,
   }
   const files = new Map([
     [path.join(homeProfiles, `${name}.json`), JSON.stringify({ agents })],
     [path.join(homeRoot, 'opencode.jsonc'), fixtureConfig],
   ])
-  for (const agent of ['orchestrator', 'builder', 'judge']) {
+  for (const agent of ['orchestrator', 'builder', 'judge', 'designer'].filter((role) => agents[role])) {
     files.set(path.join(homeRoot, 'agent', `${agent}.md`), sdd.updateFrontmatter(fixtureAgent, agents[agent].model, agents[agent].variant))
   }
   return files
 }
 
-// Minimal /team harness for the active marker: one in-memory home, one listing,
+// Minimal read-only /team harness: one in-memory home with saved profiles,
 // and every mutation (including unlink) fails the test.
-async function menuScenario(files) {
+async function menuScenario(files, choices = [undefined]) {
   const before = new Map(files)
   const mutations = []
   const fakefs = {
@@ -107,21 +107,26 @@ async function menuScenario(files) {
     jsx: (type, props) => ({ type, props }), Plugin: { define: (value) => value } }
   vm.runInNewContext(source, sandbox, { filename: 'tui.js' })
   let layer
-  let dialog
+  const dialogs = []
   const ctx = {
     keymap: { layer: (factory) => { layer = factory() } },
     // No client and no ctx.data at all: the active marker must not need them.
     ui: {
       slot: ({ render }) => render(),
-      dialog: { select: async (input) => { dialog = input; return undefined } },
+      dialog: { select: async (input) => {
+        assert.ok(choices.length, 'unexpected menu')
+        dialogs.push(input)
+        return choices.shift()
+      } },
       toast: { show: (toast) => assert.fail(`unexpected toast: ${toast.message}`) },
     },
   }
   const vnode = sandbox.plugin.setup(ctx)
   vnode.type(vnode.props)
   await layer.commands.find((command) => command.slash.name === 'team').run()
-  assert.deepEqual(mutations, [], 'computing the active profile writes and deletes nothing')
-  return { dialog, files, before }
+  assert.equal(choices.length, 0)
+  assert.deepEqual(mutations, [], 'viewing the profiles writes and deletes nothing')
+  return { dialog: dialogs[0], dialogs, files, before }
 }
 
 test('/team marks the saved profile whose jsonc and markdown already match', async () => {
@@ -134,6 +139,21 @@ test('/team marks the saved profile whose jsonc and markdown already match', asy
   assert.equal(create.title, 'Crear perfil desde configuración actual')
   assert.equal(create.description, undefined, 'only profiles carry the activate/inactive description')
   assert.deepEqual(files, before, 'the saved profile, jsonc and agents stay byte-identical')
+})
+
+test('/team shows only team roles in an old profile without rewriting it', async () => {
+  const files = appliedHome('anterior', {
+    build: { model: 'invalid', variant: 'unknown' },
+    plan: { model: 'provider/old-plan', variant: 'medium' },
+    planner: null,
+    designer: { model: 'provider/model-designer', variant: 'high' },
+  })
+  const { dialog, dialogs, before } = await menuScenario(files, ['anterior', undefined, undefined])
+  assert.equal(dialog.title, 'Equipo de agentes · Activo: anterior')
+  assert.equal(dialogs[1].title, 'Perfil · anterior')
+  assert.deepEqual(Array.from(dialogs[1].options, ({ value }) => value),
+    ['orchestrator', 'explore', 'builder', 'judge', 'designer', 'activate', 'rename', 'delete'])
+  assert.deepEqual(files, before)
 })
 
 test('/team marks two saved profiles when both match, and none once one source drifts', async () => {

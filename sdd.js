@@ -1,7 +1,8 @@
-export const agentNames = ['orchestrator', 'explore', 'builder', 'judge', 'build']
+export const agentNames = ['orchestrator', 'explore', 'builder', 'judge']
 export const markdownAgents = ['orchestrator', 'builder', 'judge']
 export const optionalAgents = ['designer']
-export const builtinAgents = ['build', 'explore']
+// Only the team's explore subagent is configured as a builtin; Build and Plan are not team roles.
+export const builtinAgents = ['explore']
 export const slimTeam = 'oh-my-opencode-slim'
 export const slimAgents = ['slim-orchestrator', 'slim-explorer', 'slim-oracle', 'slim-designer', 'slim-fixer', 'slim-council', 'slim-observer', 'slim-councillor-alpha', 'slim-councillor-beta']
 function includesDesigner(profile) {

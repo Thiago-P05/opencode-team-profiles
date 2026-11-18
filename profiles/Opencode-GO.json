@@ -16,10 +16,6 @@
       "model": "xai/grok-4.7",
       "variant": "xhigh"
     },
-    "build": {
-      "model": "openai/gpt-6.1-terra",
-      "variant": "max"
-    },
     "designer": {
       "model": "opencode-go/kimi-k3.1-pro",
       "variant": "high"

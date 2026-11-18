@@ -1,6 +1,7 @@
 {
     "$schema":  "https://example.local/config.json",
     "default_agent": "orchestrator",
+    "model": "provider/global-model",
     "plugins": ["./plugins/example"],
     "agents": {
         "build": {
@@ -8,6 +9,10 @@
             "keep": "yes",
             "options": { "nested": true },
             "model": "provider/model-build#high",
+        },
+        "plan": {
+            "model": "provider/model-plan",
+            "variant": "medium"
         },
         "explore": {
             "model": "provider/model-explore#xhigh"

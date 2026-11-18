@@ -100,25 +100,32 @@ async function runTui({ files, choices, agents = catalogAgents, models = catalog
   return { screens, alerts, toasts, writes, files, dir, root }
 }
 
-test('new legacy profile from catalog keeps designer when available', async () => {
+test('new legacy profile captures designer but not native modes when available in the catalog', async () => {
   const files = new Map([[path.join('mock-home', '.config', 'opencode', 'opencode.jsonc'), sampleConfig]])
   const result = await runTui({
     files,
-    agents: [...catalogAgents, { id: 'designer', model: 'opencode-go/kimi-k3.1-pro', variants: ['low', 'high', 'max'] }],
+    agents: [
+      ...catalogAgents,
+      { id: 'build', model: 'provider/native-build#low' },
+      { id: 'plan', model: 'provider/native-plan#high' },
+      { id: 'planner', model: 'provider/retired-planner#medium' },
+      { id: 'designer', model: 'opencode-go/kimi-k3.1-pro', variants: ['low', 'high', 'max'] },
+    ],
     choices: ['create', 'legacy', undefined, undefined],
   })
   const saved = JSON.parse(files.get(path.join(result.dir, 'nuevo.json')))
-  assert.deepEqual(Object.keys(saved.agents), [...sdd.agentNames, 'designer'])
+  assert.deepEqual(Object.keys(saved.agents), ['orchestrator', 'explore', 'builder', 'judge', 'designer'])
   assert.deepEqual(saved.agents.designer, { model: 'opencode-go/kimi-k3.1-pro', variant: 'high' })
   assert.deepEqual(saved.agents.orchestrator, { model: 'provider/orchestrator', variant: 'high' })
+  assert.deepEqual(saved.agents.explore, { model: 'provider/explore', variant: 'high' })
   assert.deepEqual(result.toasts, [])
 })
 
-test('new legacy profile falls back to five roles when designer is not in the catalog', async () => {
+test('new legacy profile captures only the four core roles when designer is not in the catalog', async () => {
   const files = new Map([[path.join('mock-home', '.config', 'opencode', 'opencode.jsonc'), sampleConfig]])
   const result = await runTui({ files, choices: ['create', 'legacy', undefined, undefined] })
   const saved = JSON.parse(files.get(path.join(result.dir, 'nuevo.json')))
-  assert.deepEqual(Object.keys(saved.agents), sdd.agentNames)
+  assert.deepEqual(Object.keys(saved.agents), ['orchestrator', 'explore', 'builder', 'judge'])
   assert.equal(Object.hasOwn(saved.agents, 'designer'), false)
   assert.deepEqual(result.toasts, [])
 })
