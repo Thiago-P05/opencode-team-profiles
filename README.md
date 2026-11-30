@@ -46,7 +46,7 @@ Merge the CLI-only plugin into global `~/.config/opencode/cli.json` (or your `XD
 { "plugins": ["/absolute/path/opencode-team-profiles"] }
 ```
 
-OpenTUI/Solid peers come from the OpenCode CLI host; optional peers are omitted for headless checks. Start a new interface; use `/team`, `/subagents` or `/memory`. Remove the plugin entry to disable.
+OpenTUI/Solid peers come from the OpenCode CLI host; optional peers are omitted for headless checks. Start a new interface; use `/team` or `/subagents`. Remove the plugin entry to disable.
 
 ## Requirements and side effects
 
