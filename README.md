@@ -18,9 +18,7 @@ For the native Rune app, use [opencode-rune-team-profiles](https://github.com/Th
 
 ## Screenshots
 
-| Team | Profile |
-|---|---|
-| ![Saved profiles and create action](docs/images/team-list.png) | ![Profile agents, models and variants](docs/images/profile-detail.png) |
+![Profile agents, models and variants](docs/images/profile-detail.png)
 
 ## Install
 
