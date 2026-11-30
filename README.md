@@ -1,18 +1,22 @@
 # SDD-Profiles
 
-OpenCode V2 CLI plugin for creating, editing, renaming, deleting and activating model/reasoning profiles for `orchestrator`, `builder`, `judge` and `explore`, plus `designer` when present in a profile. It also supports a separate Slim roster. `/subagents` displays agent purposes and configured models; `/team` opens the saved profiles; `/memory` browses recent Engram observations. `/team` replaces the former `/sdd` command.
+OpenCode V2 **terminal (CLI/TUI)** plugin for creating, editing, renaming, deleting and activating model/reasoning profiles for `orchestrator`, `builder`, `judge` and `explore`, plus `designer` when present in a profile. It also supports a separate Slim roster. `/subagents` displays agent purposes and configured models; `/team` opens the saved profiles; `/memory` browses recent Engram observations. `/team` replaces the former `/sdd` command.
+
+> This plugin runs in the **OpenCode terminal (CLI/TUI)**. The native Rune app version is a separate project: [opencode-rune-team-profiles](https://github.com/Thiago-P05/opencode-rune-team-profiles).
 
 ## Screenshots
 
-![SDD profile selection](docs/images/sdd-profile-1.png)
+| Team | Profile |
+|---|---|
+| ![Saved profiles and create action](docs/images/team-list.png) | ![Profile agents, models and variants](docs/images/profile-detail.png) |
 
 ## Install
 
 Requires OpenCode V2 (plugin API 2.0.26) and Node.js 22+ for setup/tests. This package is not published to npm.
 
 ```sh
-git clone https://github.com/Thiago-P05/Team-Profiles.git
-cd Team-Profiles
+git clone https://github.com/Thiago-P05/Agents-Profiles.git
+cd Agents-Profiles
 npm ci --ignore-scripts --omit=optional
 npm test
 ```
