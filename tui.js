@@ -5,7 +5,6 @@ import { jsx } from '@opentui/solid/jsx-runtime'
 import { createEffect, onCleanup } from 'solid-js'
 import { Plugin } from '@opencode/plugin/tui'
 import { KeymapLayer } from './keymap-layer.js'
-import { ensureEngramServer } from './engram-server.js'
 import {
   applyUpdates,
   efforts,
@@ -259,43 +258,6 @@ function teamTitle(active) {
   if (active.length === 1) return `Equipo de agentes · Activo: ${active[0]}`
   if (active.length > 1) return `Equipo de agentes · Activos: ${active.join(', ')}`
   return 'Equipo de agentes · Sin perfil activo'
-}
-
-async function memories(ctx) {
-  const cwd = ctx.location?.directory ?? ctx.data?.location?.default?.()?.directory ?? process.cwd()
-  let project = path.basename(cwd).toLowerCase()
-  const local = path.join(cwd, '.engram', 'config.json')
-  if (fs.existsSync(local)) {
-    try {
-      const value = JSON.parse(fs.readFileSync(local, 'utf8')).project_name
-      if (typeof value === 'string' && value.trim()) project = value.trim()
-    } catch { /* usar el nombre del directorio */ }
-  }
-  let observations
-  try {
-    const port = await ensureEngramServer({ timeoutMs: 15000 })
-    const response = await fetch(`http://127.0.0.1:${port}/observations/recent?project=${encodeURIComponent(project)}&limit=50`, {
-      signal: AbortSignal.timeout(5000),
-    })
-    if (!response.ok) fail(`Engram respondió ${response.status}`)
-    observations = await response.json()
-  } catch (error) {
-    fail(`No se pudieron consultar las memorias: ${error instanceof Error ? error.message : 'error de conexión con Engram'}`)
-  }
-  if (!Array.isArray(observations)) fail('Respuesta inesperada de Engram')
-  while (true) {
-    const choice = await pick(ctx, `Memorias: ${project}`, observations.length
-      ? observations.map((memory) => ({
-          title: `[${memory.id}] ${memory.title ?? memory.topic_key ?? 'Sin título'}`.slice(0, 60),
-          value: String(memory.id),
-          description: memory.type ?? 'manual',
-        }))
-      : [{ title: 'Sin memorias', value: 'empty', disabled: true }])
-    if (!choice || choice === 'empty') return
-    const memory = observations.find((item) => String(item.id) === choice)
-    if (!memory) return
-    await ctx.ui.dialog.alert({ title: memory.title ?? 'Memoria', message: String(memory.content ?? 'Sin contenido') })
-  }
 }
 
 async function refreshSession(ctx, sessionID) {
@@ -643,15 +605,6 @@ function commands(ctx) {
         palette: true,
         slash: { name: 'subagents' },
         run: () => subagents(ctx).catch((error) => toastError(ctx, error)),
-      },
-      {
-        id: 'full-chatgipiti.memory',
-        title: 'FULL CHATGIPITI · Memorias Engram',
-        description: 'Ver memorias recientes del proyecto en Engram',
-        group: 'FULL CHATGIPITI',
-        palette: true,
-        slash: { name: 'memory' },
-        run: () => memories(ctx).catch((error) => toastError(ctx, error)),
       },
     ],
   }

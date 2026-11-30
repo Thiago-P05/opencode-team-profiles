@@ -1,6 +1,6 @@
 # Team Profiles
 
-OpenCode V2 **terminal (CLI/TUI)** plugin for creating, editing, renaming, deleting and activating model/reasoning profiles for `orchestrator`, `builder`, `judge` and `explore`, plus `designer` when present in a profile. `/subagents` displays agent purposes and configured models; `/team` opens the saved profiles; `/memory` browses recent Engram observations. `/team` replaces the former `/sdd` command.
+OpenCode V2 **terminal (CLI/TUI)** plugin for creating, editing, renaming, deleting and activating model/reasoning profiles for `orchestrator`, `builder`, `judge` and `explore`, plus `designer` when present in a profile. `/subagents` displays agent purposes and configured models; `/team` opens the saved profiles.
 
 > This plugin runs in the **OpenCode terminal (CLI/TUI)**. The native Rune app version is a separate project: [opencode-rune-team-profiles](https://github.com/Thiago-P05/opencode-rune-team-profiles).
 
@@ -52,8 +52,6 @@ Profiles can be renamed and deleted from their menu, and the profile list suppor
 Profiles are saved in `~/.config/opencode/full-chatgipiti-profiles/` (legacy directory/UI identifiers retained for compatibility). The implementation does not redirect these paths using `XDG_CONFIG_HOME`; do not use activation with a different global config layout. Restart/reload OpenCode normally after activation; model variants must be supported by your provider. Local CLI paths refer to the local filesystem even when connected to a remote server.
 
 The `/team` menu marks the profile currently applied as `ACTIVO · <name>`. The marker is computed, never stored in a state file: for each saved profile the plugin reads `opencode.jsonc` and the markdown agents of its roster and compares them with what activating that profile would rewrite. A hand-edited config, a missing agent file or an invalid profile only means "not active"; the comparison never writes and never blocks the menu. If several profiles match, all of them are marked, and the dialog title reports `Activo:`, `Activos:` or `Sin perfil activo`.
-
-The `/memory` command lists up to 50 recent Engram observations; it is no longer part of `/team`. The project name comes from `.engram/config.json` when present, otherwise from the current directory name. The local tunnel is `127.0.0.1:17437 → 7437` on the VPS and must match the private `~/.config/engram/client.json` (`mode: remote`, `port: 17437`); `ENGRAM_PORT` overrides the local port, and a mismatched value fails with an explicit error instead of falling back to another port. When nothing answers yet, the plugin starts `python ~/.config/engram/run.py serve` detached, which requires working SSH access to the VPS, and it does not stop that service afterwards. Opening memories may reveal sensitive retained content on screen; this plugin does not redact, delete or control Engram retention. No quota/account credentials are read.
 
 ## Checks and credits
 

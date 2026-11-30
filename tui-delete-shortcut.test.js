@@ -83,12 +83,7 @@ function harness({ team, unlinkError, missing } = {}) {
   }
   const sandbox = { fs: fakefs, os: { homedir: () => 'isolated-home' }, path, Error, ...sdd, KeymapLayer,
     purposes: { explore: 'read-only' },
-    process: { env: {}, cwd: () => 'isolated-project' }, AbortSignal,
-    ensureEngramServer: async () => 17437,
-    fetch: async (url) => {
-      fetches.push(url)
-      return { ok: true, json: async () => [{ id: 42, title: 'Test memory', type: 'discovery' }] }
-    },
+    process: { env: {}, cwd: () => 'isolated-project' },
     onCleanup: (cleanup) => { assert.ok(owner); owner.cleanups.push(cleanup) },
     createEffect: (effect) => { effects.push({ owner, effect }); effect() },
     jsx: (type, props) => ({ type, props }), Plugin: { define: (value) => value } }
@@ -103,9 +98,7 @@ function harness({ team, unlinkError, missing } = {}) {
   const choose = (value) => { const dialog = current; dialog.resolve(value); close() }
   return { run, action, key, choose, close, files, before, unlinks, toasts, screens, layers, file,
     subagents: () => layers[0].commands.find((c) => c.slash?.name === 'subagents').run(),
-    memory: () => layers[0].commands.find((c) => c.slash?.name === 'memory').run(),
     get current() { return current },
-    get fetches() { return fetches },
     changeRoute() {
       route = { type: 'home' }
       for (const entry of effects) if (!entry.owner.closed) entry.effect()
@@ -192,22 +185,6 @@ test('/subagents invalidates an armed /team before its async catalog request', a
   // Empty catalog reports the existing no-options error, never a deletion.
   await other
   h.close()
-})
-
-test('/memory lists recent observations through the returned tunnel port without touching profiles', async () => {
-  const h = harness(), running = h.memory()
-  await flush()
-  assert.match(h.current.input.title, /^Memorias:/)
-  assert.equal(h.current.input.options[0].value, '42')
-  assert.equal(h.current.input.actions, undefined, 'the list has no destructive action')
-  assert.equal(h.fetches.length, 1)
-  assert.match(h.fetches[0], /^http:\/\/127\.0\.0\.1:17437\/observations\/recent\?project=/,
-    'the port comes from ensureEngramServer, never the remote 7437')
-  assert.match(h.fetches[0], /[?&]limit=/)
-  assert.deepEqual(h.unlinks, [], 'listing memories deletes nothing')
-  assert.deepEqual(h.files, h.before, 'profiles, config and agents stay byte-identical')
-  h.close(); await running
-  assert.equal(h.current, undefined, 'closing the list returns cleanly and opens nothing else')
 })
 
 test('selection/search changes before arming use the current action value only', async () => {
