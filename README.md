@@ -1,4 +1,4 @@
-# SDD-Profiles
+# Team Profiles
 
 OpenCode V2 **terminal (CLI/TUI)** plugin for creating, editing, renaming, deleting and activating model/reasoning profiles for `orchestrator`, `builder`, `judge` and `explore`, plus `designer` when present in a profile. It also supports a separate Slim roster. `/subagents` displays agent purposes and configured models; `/team` opens the saved profiles; `/memory` browses recent Engram observations. `/team` replaces the former `/sdd` command.
 
@@ -15,8 +15,8 @@ OpenCode V2 **terminal (CLI/TUI)** plugin for creating, editing, renaming, delet
 Requires OpenCode V2 (plugin API 2.0.26) and Node.js 22+ for setup/tests. This package is not published to npm.
 
 ```sh
-git clone https://github.com/Thiago-P05/Agents-Profiles.git
-cd Agents-Profiles
+git clone https://github.com/Thiago-P05/opencode-team-profiles.git
+cd opencode-team-profiles
 npm ci --ignore-scripts --omit=optional
 npm test
 ```
@@ -24,7 +24,7 @@ npm test
 Merge the CLI-only plugin into global `~/.config/opencode/cli.json` (or your `XDG_CONFIG_HOME` equivalent), preserving existing settings:
 
 ```json
-{ "plugins": ["/absolute/path/Team-Profiles"] }
+{ "plugins": ["/absolute/path/opencode-team-profiles"] }
 ```
 
 OpenTUI/Solid peers come from the OpenCode CLI host; optional peers are omitted for headless checks. Start a new interface; use `/team`, `/subagents` or `/memory`. Remove the plugin entry to disable.
@@ -51,4 +51,4 @@ The portable tests use fixtures/mocks and isolated temporary filesystems; they d
 
 Related project reviewed: [j0k3r-dev-rgl/sdd-engram-plugin](https://github.com/j0k3r-dev-rgl/sdd-engram-plugin), MIT. Similar profile/memory functionality is not proof of copied code; see [NOTICE](NOTICE) for the review scope and preserved upstream notice.
 
-MIT — [LICENSE](LICENSE). [V2 CLI plugins](https://opencode.ai/v2/docs/cli/plugins) · [Repository](https://github.com/Thiago-P05/Team-Profiles).
+MIT — [LICENSE](LICENSE). [V2 CLI plugins](https://opencode.ai/v2/docs/cli/plugins) · [Repository](https://github.com/Thiago-P05/opencode-team-profiles).

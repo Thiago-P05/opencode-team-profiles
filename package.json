@@ -1,9 +1,9 @@
 {
-  "name": "opencode-sdd-profiles",
+  "name": "opencode-team-profiles",
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "repository": "github:Thiago-P05/Team-Profiles",
+  "repository": "github:Thiago-P05/opencode-team-profiles",
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test" },
   "dependencies": { "@opencode/plugin": "2.0.26" },
