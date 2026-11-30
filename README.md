@@ -66,6 +66,6 @@ The `/team` menu marks the profile currently applied as `ACTIVO · <name>`. The 
 
 The portable tests use fixtures/mocks and isolated temporary filesystems; they do not certify terminal rendering, physical keyboard delivery, live activation or concurrent external writers.
 
-Related project reviewed: [j0k3r-dev-rgl/sdd-engram-plugin](https://github.com/j0k3r-dev-rgl/sdd-engram-plugin), MIT. Similar profile/memory functionality is not proof of copied code; see [NOTICE](NOTICE) for the review scope and preserved upstream notice.
+Related project reviewed: [j0k3r-dev-rgl/sdd-engram-plugin](https://github.com/j0k3r-dev-rgl/sdd-engram-plugin), MIT. Similar profile and memory functionality is not proof of copied code; see [NOTICE](NOTICE) for the review scope and preserved upstream notice.
 
 MIT — [LICENSE](LICENSE). [V2 CLI plugins](https://opencode.ai/v2/docs/cli/plugins) · [Repository](https://github.com/Thiago-P05/opencode-team-profiles).
