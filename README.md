@@ -4,6 +4,15 @@ OpenCode V2 **terminal (CLI/TUI)** plugin for creating, editing, renaming, delet
 
 > This plugin runs in the **OpenCode terminal (CLI/TUI)**. The native Rune app version is a separate project: [opencode-rune-team-profiles](https://github.com/Thiago-P05/opencode-rune-team-profiles).
 
+## Repos in this family
+
+| Surface | Agent profiles | Memory (Engram) | Agent data |
+|---|---|---|---|
+| OpenCode Rune (app) | [opencode-rune-team-profiles](https://github.com/Thiago-P05/opencode-rune-team-profiles) | [opencode-rune-engram-memory](https://github.com/Thiago-P05/opencode-rune-engram-memory) | — |
+| OpenCode terminal (CLI/TUI) | [opencode-team-profiles](https://github.com/Thiago-P05/opencode-team-profiles) | [opencode-engram-memory](https://github.com/Thiago-P05/opencode-engram-memory) | [opencode-agent-definitions](https://github.com/Thiago-P05/opencode-agent-definitions) |
+
+Each plugin is independent: install only the one for the surface you use.
+
 ## Getting started
 
 This plugin manages **model profiles**; it does not create agents. Activation requires the agent files to exist.
