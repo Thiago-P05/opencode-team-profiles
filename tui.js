@@ -498,12 +498,7 @@ async function profiles(ctx) {
         name = String(raw).trim()
         if (!name) continue
         if (fs.existsSync(profileFile(name))) fail('El perfil ya existe')
-        const team = await pick(ctx, 'Equipo del perfil', [
-          { title: 'FULL CHATGIPITI', value: 'legacy' },
-          { title: 'OH-MY-OPENCODE-SLIM', value: slimTeam },
-        ])
-        if (!team) continue
-        save(name, currentSettings((await catalog(ctx)).agents, team))
+        save(name, currentSettings((await catalog(ctx)).agents))
       }
       while (true) {
         const profile = load(name)

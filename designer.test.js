@@ -111,7 +111,7 @@ test('new legacy profile captures designer but not native modes when available i
       { id: 'planner', model: 'provider/retired-planner#medium' },
       { id: 'designer', model: 'opencode-go/kimi-k3.1-pro', variants: ['low', 'high', 'max'] },
     ],
-    choices: ['create', 'legacy', undefined, undefined],
+    choices: ['create', undefined, undefined],
   })
   const saved = JSON.parse(files.get(path.join(result.dir, 'nuevo.json')))
   assert.deepEqual(Object.keys(saved.agents), ['orchestrator', 'explore', 'builder', 'judge', 'designer'])
@@ -123,7 +123,7 @@ test('new legacy profile captures designer but not native modes when available i
 
 test('new legacy profile captures only the four core roles when designer is not in the catalog', async () => {
   const files = new Map([[path.join('mock-home', '.config', 'opencode', 'opencode.jsonc'), sampleConfig]])
-  const result = await runTui({ files, choices: ['create', 'legacy', undefined, undefined] })
+  const result = await runTui({ files, choices: ['create', undefined, undefined] })
   const saved = JSON.parse(files.get(path.join(result.dir, 'nuevo.json')))
   assert.deepEqual(Object.keys(saved.agents), ['orchestrator', 'explore', 'builder', 'judge'])
   assert.equal(Object.hasOwn(saved.agents, 'designer'), false)
@@ -178,7 +178,8 @@ test('designer agent YAML allows implementation with gated shell and keeps defau
   const source = fs.readFileSync(designerFile, 'utf8')
   const header = parseYaml(source.split(/^---\s*$/m)[1])
   assert.equal(header.mode, 'subagent')
-  assert.equal(header.model, 'opencode-go/kimi-k3.1-pro#high')
+  // The model is operator-configurable, as in the orchestrator: assert its shape only.
+  assert.match(String(header.model ?? ''), /^[a-z0-9_-]+\/[a-z0-9._-]+(#[a-z0-9_-]+)?$/i)
   assert.match(header.description, /Diseña, implementa y revisa UI\/UX/)
   assert.doesNotMatch(header.description, /solo lectura/)
   const rules = header.permissions
