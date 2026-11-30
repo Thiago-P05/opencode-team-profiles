@@ -1,0 +1,24 @@
+{
+  "agents": {
+    "orchestrator": {
+      "model": "openai/gpt-6.2-sol",
+      "variant": "xhigh"
+    },
+    "explore": {
+      "model": "opencode/deepseek-v4.1-flash",
+      "variant": "high"
+    },
+    "builder": {
+      "model": "opencode/deepseek-v4.1-flash",
+      "variant": "max"
+    },
+    "judge": {
+      "model": "claude-agent/sonnet",
+      "variant": "medium"
+    },
+    "designer": {
+      "model": "claude-agent/sonnet",
+      "variant": "xhigh"
+    }
+  }
+}
