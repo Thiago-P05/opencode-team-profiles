@@ -14,6 +14,9 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const opencodeRoot = path.join(os.homedir(), '.config', 'opencode')
 const designerFile = path.join(opencodeRoot, 'agent', 'designer.md')
 const orchestratorFile = path.join(opencodeRoot, 'agent', 'orchestrator.md')
+// These files are the operator's installed agents, not part of this repository.
+const installedAgents = fs.existsSync(designerFile) && fs.existsSync(orchestratorFile)
+const noAgents = !installedAgents && 'installed agent files not found'
 const sampleConfig = fs.readFileSync(path.join(here, 'fixtures', 'opencode.sample.jsonc'), 'utf8')
 const sampleAgent = fs.readFileSync(path.join(here, 'fixtures', 'agent.sample.md'), 'utf8')
 const tuiSource = fs.readFileSync(path.join(here, 'tui.js'), 'utf8')
@@ -174,7 +177,7 @@ test('/subagents lists designer with design/implementation/review detail', async
   assert.match(result.alerts[0].message, /solo informa/)
 })
 
-test('designer agent YAML allows implementation with gated shell and keeps default deny', { skip: !parseYaml && 'YAML parser not installed' }, () => {
+test('designer agent YAML allows implementation with gated shell and keeps default deny', { skip: (!parseYaml && 'YAML parser not installed') || noAgents }, () => {
   const source = fs.readFileSync(designerFile, 'utf8')
   const header = parseYaml(source.split(/^---\s*$/m)[1])
   assert.equal(header.mode, 'subagent')
@@ -200,7 +203,7 @@ test('designer agent YAML allows implementation with gated shell and keeps defau
   }
 })
 
-test('designer body covers design, implementation, verification and review-only delivery', () => {
+test('designer body covers design, implementation, verification and review-only delivery', { skip: noAgents }, () => {
   const source = fs.readFileSync(designerFile, 'utf8')
   assert.match(source, /diseñás, implementás y revisás la interfaz/)
   assert.match(source, /No hay handoff obligatorio a `builder`/)
@@ -230,7 +233,7 @@ test('designer body covers design, implementation, verification and review-only 
   assert.doesNotMatch(source, /modo consultivo y solo lectura/)
 })
 
-test('orchestrator routes UI/UX to designer as a writer and keeps the existing models', { skip: !parseYaml && 'YAML parser not installed' }, () => {
+test('orchestrator routes UI/UX to designer as a writer and keeps the existing models', { skip: (!parseYaml && 'YAML parser not installed') || noAgents }, () => {
   const source = fs.readFileSync(orchestratorFile, 'utf8')
   const header = parseYaml(source.split(/^---\s*$/m)[1])
   // The orchestrator keeps whatever model the operator configured; only the

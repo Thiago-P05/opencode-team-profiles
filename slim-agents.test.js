@@ -7,6 +7,9 @@ import { createRequire } from 'node:module'
 import { slimAgents } from './sdd.js'
 
 const root = path.join(os.homedir(), '.config', 'opencode', 'agents')
+// The slim agent files are installed by the operator, not shipped in this repository.
+const installed = fs.existsSync(root)
+const noSlim = !installed && 'slim agent files not installed'
 function agent(id) { return fs.readFileSync(path.join(root, `${id}.md`), 'utf8') }
 function rules(source) {
   return [...source.matchAll(/  - action: (.+)\r?\n    resource: (.+)\r?\n    effect: (allow|deny|ask)/g)]
@@ -22,7 +25,7 @@ for (const name of ['yaml', path.join(os.homedir(), '.cache', 'opencode', 'packa
   try { parseYaml = require(name).parse; break } catch { /* optional */ }
 }
 
-test('Slim advisory agents deny unknown tools, write, shell, delegation and sensitive reads', () => {
+test('Slim advisory agents deny unknown tools, write, shell, delegation and sensitive reads', { skip: noSlim }, () => {
   for (const id of ['slim-explorer', 'slim-oracle', 'slim-observer', 'slim-councillor-alpha', 'slim-councillor-beta']) {
     const list = rules(agent(id))
     assert.deepEqual(list[0], { action: '*', resource: '*', effect: 'deny' }, id)
@@ -33,7 +36,7 @@ test('Slim advisory agents deny unknown tools, write, shell, delegation and sens
   assert.deepEqual(rules(agent('slim-council')), [{ action: '*', resource: '*', effect: 'deny' }])
 })
 
-test('Slim routing permits only actual specialists; writers deny nested agents', () => {
+test('Slim routing permits only actual specialists; writers deny nested agents', { skip: noSlim }, () => {
   const orchestrator = agent('slim-orchestrator')
   const list = rules(orchestrator)
   assert.deepEqual(list[0], { action: 'subagent', resource: '*', effect: 'deny' })
