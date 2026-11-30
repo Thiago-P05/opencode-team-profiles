@@ -4,6 +4,18 @@ OpenCode V2 **terminal (CLI/TUI)** plugin for creating, editing, renaming, delet
 
 > This plugin runs in the **OpenCode terminal (CLI/TUI)**. The native Rune app version is a separate project: [opencode-rune-team-profiles](https://github.com/Thiago-P05/opencode-rune-team-profiles).
 
+## Getting started
+
+This plugin manages **model profiles**; it does not create agents. Activation requires the agent files to exist.
+
+1. **Create the agents.** Copy `agent/*.md` from [opencode-agent-definitions](https://github.com/Thiago-P05/opencode-agent-definitions) into `~/.config/opencode/agent/`. The native `build`, `plan`, `explore` and `general` agents exist without any file.
+2. **Install this plugin.** Clone it and add the folder to `plugins` in `~/.config/opencode/cli.json` (see Install below).
+3. **Open `/team`** in a new terminal client and create or activate a profile.
+
+Without step 1, `/team` opens but there is no `orchestrator`, `builder` or `judge` to assign models to: the plugin reports the missing agent instead of inventing it.
+
+For the native Rune app, use [opencode-rune-team-profiles](https://github.com/Thiago-P05/opencode-rune-team-profiles): same profiles, native dialog, view/create/edit only.
+
 ## Screenshots
 
 | Team | Profile |
